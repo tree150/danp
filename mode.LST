@@ -1,0 +1,60 @@
+C51 COMPILER V9.54   MODE                                                                  01/15/2026 00:20:25 PAGE 1   
+
+
+C51 COMPILER V9.54, COMPILATION OF MODULE MODE
+OBJECT MODULE PLACED IN mode.OBJ
+COMPILER INVOKED BY: D:\Keil\C51\BIN\C51.EXE mode.c
+
+line level    source
+
+   1          #include "mode.h"
+   2          
+   3          // 全局变量定义（外部声明）
+   4          extern unsigned char g_current_mode; // 当前运行模式
+   5          
+   6          // 模式切换
+   7          void Mode_Switch()
+   8          {
+   9   1          g_current_mode++;
+  10   1          if (g_current_mode > MODE_TRACK)
+  11   1          {
+  12   2              g_current_mode = MODE_MANUAL;
+  13   2          }
+  14   1          Mode_Indicator();
+  15   1      }
+  16          
+  17          // 模式指示灯
+  18          void Mode_Indicator()
+  19          {
+  20   1          // 模式指示灯控制
+  21   1          MODE_LED1 = 0;
+  22   1          MODE_LED2 = 0;
+  23   1          MODE_LED3 = 0;
+  24   1          
+  25   1          switch (g_current_mode)
+  26   1          {
+  27   2              case MODE_MANUAL:
+  28   2                  MODE_LED1 = 1;
+  29   2                  break;
+  30   2              case MODE_OBSTACLE:
+  31   2                  MODE_LED2 = 1;
+  32   2                  break;
+  33   2              case MODE_TRACK:
+  34   2                  MODE_LED3 = 1;
+  35   2                  break;
+  36   2          }
+  37   1      }
+
+
+MODULE INFORMATION:   STATIC OVERLAYABLE
+   CODE SIZE        =     42    ----
+   CONSTANT SIZE    =   ----    ----
+   XDATA SIZE       =   ----    ----
+   PDATA SIZE       =   ----    ----
+   DATA SIZE        =   ----    ----
+   IDATA SIZE       =   ----    ----
+   BIT SIZE         =   ----    ----
+END OF MODULE INFORMATION.
+
+
+C51 COMPILATION COMPLETE.  0 WARNING(S),  0 ERROR(S)

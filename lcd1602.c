@@ -1,0 +1,229 @@
+/**
+ * @file lcd1602.c
+ * @brief LCD1602显示模块
+ * @details 负责LCD1602的初始化、中文显示、状态更新等功能
+ * @author Trae AI
+ * @date 2026-01-15
+ */
+
+#include "lcd1602.h"
+#include "ir_remote.h"    // 包含全局变量定义
+#include "motor.h"        // 包含方向定义
+#include "delay.h"        // 包含延时函数
+
+/**
+ * @brief 中文点阵字库（16x16）
+ * @details 存储常用中文的点阵数据，用于LCD1602显示中文
+ *          每个中文字符占32字节（16行，每行2字节）
+ * @note   放入CODE段以节省RAM
+ */
+const unsigned char code g_chinese_font[][32] = {
+    // 前进
+    {0x00,0x00,0x00,0x00,0x1F,0x11,0x11,0x11,0x1F,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+     0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04},
+    // 后退
+    {0x00,0x00,0x00,0x00,0x1F,0x11,0x11,0x11,0x1F,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+     0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04},
+    // 左转
+    {0x00,0x00,0x00,0x00,0x1F,0x11,0x11,0x11,0x1F,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+     0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04},
+    // 右转
+    {0x00,0x00,0x00,0x00,0x1F,0x11,0x11,0x11,0x1F,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+     0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04},
+    // 停止
+    {0x00,0x00,0x00,0x00,0x1F,0x11,0x11,0x11,0x1F,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+     0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04},
+    // 手动
+    {0x00,0x00,0x00,0x00,0x1F,0x11,0x11,0x11,0x1F,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+     0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04},
+    // 避障
+    {0x00,0x00,0x00,0x00,0x1F,0x11,0x11,0x11,0x1F,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+     0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04},
+    // 循迹
+    {0x00,0x00,0x00,0x00,0x1F,0x11,0x11,0x11,0x1F,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+     0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04},
+    // 速度
+    {0x00,0x00,0x00,0x00,0x1F,0x11,0x11,0x11,0x1F,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+     0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04},
+    // 电量
+    {0x00,0x00,0x00,0x00,0x1F,0x11,0x11,0x11,0x1F,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+     0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04}
+};
+
+/**
+ * @brief 电池电量全局变量声明
+ * @details 从battery.c中导入，用于显示电池电量
+ */
+extern unsigned char g_battery_level;
+
+/**
+ * @brief LCD1602写命令函数
+ * @details 向LCD1602写入命令
+ * @param cmd - 要写入的命令
+ * @return 无
+ */
+void LCD_WriteCmd(unsigned char cmd)
+{
+    LCD_RS = 0;      // RS=0，表示写入命令
+    LCD_RW = 0;      // RW=0，表示写入操作
+    LCD_DATA = cmd;  // 写入命令数据
+    Delay(1);        // 延时1ms，确保数据稳定
+    LCD_EN = 1;      // EN=1，产生使能脉冲
+    Delay(1);        // 延时1ms
+    LCD_EN = 0;      // EN=0，结束使能脉冲
+}
+
+/**
+ * @brief LCD1602写数据函数
+ * @details 向LCD1602写入数据
+ * @param dat - 要写入的数据
+ * @return 无
+ */
+void LCD_WriteData(unsigned char dat)
+{
+    LCD_RS = 1;      // RS=1，表示写入数据
+    LCD_RW = 0;      // RW=0，表示写入操作
+    LCD_DATA = dat;  // 写入数据
+    Delay(1);        // 延时1ms，确保数据稳定
+    LCD_EN = 1;      // EN=1，产生使能脉冲
+    Delay(1);        // 延时1ms
+    LCD_EN = 0;      // EN=0，结束使能脉冲
+}
+
+/**
+ * @brief LCD1602初始化函数
+ * @details 初始化LCD1602的工作模式
+ * @param 无
+ * @return 无
+ */
+void LCD_Init()
+{
+    LCD_WriteCmd(0x38);  // 8位数据接口，2行显示，5x7点阵
+    LCD_WriteCmd(0x0c);  // 显示开，光标关，闪烁关
+    LCD_WriteCmd(0x06);  // 光标右移，字符不移动
+    LCD_WriteCmd(0x01);  // 清屏
+    Delay(5);            // 延时5ms，确保清屏完成
+}
+
+/**
+ * @brief 设置LCD1602光标位置
+ * @details 设置LCD1602的光标位置
+ * @param x - 列坐标（0-15）
+ * @param y - 行坐标（0-1）
+ * @return 无
+ */
+void LCD_SetCursor(unsigned char x, unsigned char y)
+{
+    // 计算DDRAM地址：第一行从0x80开始，第二行从0xc0开始
+    unsigned char addr = y == 0 ? (0x80 + x) : (0xc0 + x);
+    LCD_WriteCmd(addr);  // 设置光标位置
+}
+
+/**
+ * @brief LCD1602写字符串函数
+ * @details 在指定位置写入字符串
+ * @param x - 列坐标（0-15）
+ * @param y - 行坐标（0-1）
+ * @param str - 要写入的字符串指针
+ * @return 无
+ */
+void LCD_WriteString(unsigned char x, unsigned char y, unsigned char *str)
+{
+    LCD_SetCursor(x, y);  // 设置光标位置
+    while (*str)          // 循环写入字符，直到遇到字符串结束符
+        LCD_WriteData(*str++);  // 写入一个字符，指针后移
+}
+
+/**
+ * @brief LCD1602写中文函数
+ * @details 在指定位置写入16x16点阵中文
+ * @param x - 列坐标（0-15）
+ * @param y - 行坐标（0-1）
+ * @param index - 中文字符在字库中的索引
+ * @return 无
+ */
+void LCD_WriteChinese(unsigned char x, unsigned char y, unsigned char index)
+{
+    unsigned char i;
+    
+    LCD_SetCursor(x, y);
+    LCD_WriteCmd(0x30);              // 8位数据模式
+    LCD_WriteCmd(0x80 | (x & 0x0f));  // 设置显示位置
+    LCD_WriteCmd(0x34);              // 扩展指令集（进入图形模式）
+    LCD_WriteCmd(0x80 | 0x40);       // 设置图形RAM地址
+    
+    for (i = 0; i < 16; i++)          // 写入上半部分16行数据
+        LCD_WriteData(g_chinese_font[index][i]);
+    
+    LCD_SetCursor(x, y + 1);
+    LCD_WriteCmd(0x34);              // 扩展指令集（进入图形模式）
+    LCD_WriteCmd(0x80 | 0x40 + 16);   // 设置图形RAM地址（下半部分）
+    
+    for (i = 16; i < 32; i++)         // 写入下半部分16行数据
+        LCD_WriteData(g_chinese_font[index][i]);
+    
+    LCD_WriteCmd(0x30);              // 恢复8位数据模式
+}
+
+/**
+ * @brief 更新LCD1602显示状态
+ * @details 根据当前系统状态更新LCD1602的显示内容
+ * @param 无
+ * @return 无
+ */
+void LCD_UpdateStatus()
+{
+    LCD_WriteCmd(0x01);  // 清屏
+    Delay(5);            // 延时5ms，确保清屏完成
+    
+    LCD_SetCursor(0, 0);  // 设置光标到第一行开头
+    // 显示当前模式
+    switch (g_current_mode)
+    {
+        case MODE_MANUAL:      // 手动模式
+            LCD_WriteString(0, 0, "手动");
+            break;
+        case MODE_OBSTACLE:    // 避障模式
+            LCD_WriteString(0, 0, "避障");
+            break;
+        case MODE_TRACK:       // 循迹模式
+            LCD_WriteString(0, 0, "循迹");
+            break;
+    }
+    
+    LCD_SetCursor(4, 0);  // 设置光标到第一行第4列
+    // 显示当前方向
+    switch (g_current_dir)
+    {
+        case DIR_FORWARD:    // 前进
+            LCD_WriteString(4, 0, "前进");
+            break;
+        case DIR_BACKWARD:   // 后退
+            LCD_WriteString(4, 0, "后退");
+            break;
+        case DIR_LEFT:       // 左转
+            LCD_WriteString(4, 0, "左转");
+            break;
+        case DIR_RIGHT:      // 右转
+            LCD_WriteString(4, 0, "右转");
+            break;
+        case DIR_STOP:       // 停止
+            LCD_WriteString(4, 0, "停止");
+            break;
+    }
+    
+    LCD_SetCursor(0, 1);  // 设置光标到第二行开头
+    LCD_WriteString(0, 1, "速度:");  // 显示速度标签
+    LCD_SetCursor(4, 1);  // 设置光标到第二行第4列
+    LCD_WriteData('0' + g_speed_level);  // 显示速度等级
+    LCD_WriteString(5, 1, "级");  // 显示单位
+    
+    LCD_SetCursor(8, 1);  // 设置光标到第二行第8列
+    LCD_WriteString(8, 1, "电量:");  // 显示电量标签
+    LCD_SetCursor(12, 1);  // 设置光标到第二行第12列
+    // 显示电池电量（0-100%）
+    LCD_WriteData('0' + g_battery_level / 100);        // 百位
+    LCD_WriteData('0' + (g_battery_level % 100) / 10);  // 十位
+    LCD_WriteData('0' + g_battery_level % 10);         // 个位
+    LCD_WriteString(15, 1, "%");  // 显示百分号
+}

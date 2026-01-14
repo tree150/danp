@@ -1,0 +1,747 @@
+C51 COMPILER V9.54   SMART_CAR                                                             01/15/2026 00:20:25 PAGE 1   
+
+
+C51 COMPILER V9.54, COMPILATION OF MODULE SMART_CAR
+OBJECT MODULE PLACED IN smart_car.OBJ
+COMPILER INVOKED BY: D:\Keil\C51\BIN\C51.EXE smart_car.c
+
+line level    source
+
+   1          #include <reg52.h>
+   2          #include <intrins.h>
+   3          
+   4          // 电机驱动引脚定义
+   5          #define IN1 P1_0
+   6          #define IN2 P1_1
+   7          #define IN3 P1_2
+   8          #define IN4 P1_3
+   9          #define ENA P2_0
+  10          #define ENB P2_1
+  11          
+  12          // 红外避障传感器引脚定义
+  13          #define IR_LEFT P3_0
+  14          #define IR_MIDDLE P3_1
+  15          #define IR_RIGHT P3_2
+  16          
+  17          // 红外循迹传感器引脚定义
+  18          #define TRACK_LEFT P3_3
+  19          #define TRACK_RIGHT P3_4
+  20          
+  21          // 红外遥控接收引脚定义
+  22          #define IR_RECEIVE P3_5
+  23          
+  24          // LCD1602引脚定义
+  25          #define LCD_DATA P0
+  26          #define LCD_RS P2_2
+  27          #define LCD_RW P2_3
+  28          #define LCD_EN P2_4
+  29          
+  30          // 电池电量检测引脚定义
+  31          #define BATTERY_ADC P1_4
+  32          
+  33          // 模式指示灯引脚定义
+  34          #define MODE_LED1 P1_5
+  35          #define MODE_LED2 P1_6
+  36          #define MODE_LED3 P1_7
+  37          
+  38          // 速度定义
+  39          #define MAX_SPEED 100
+  40          #define MIN_SPEED 30
+  41          
+  42          // 模式定义
+  43          #define MODE_MANUAL 0      // 手动模式
+  44          #define MODE_OBSTACLE 1    // 避障模式
+  45          #define MODE_TRACK 2       // 循迹模式
+  46          
+  47          // 方向定义
+  48          #define DIR_FORWARD 0      // 前进
+  49          #define DIR_BACKWARD 1     // 后退
+  50          #define DIR_LEFT 2         // 左转
+  51          #define DIR_RIGHT 3        // 右转
+  52          #define DIR_STOP 4         // 停止
+  53          
+  54          // 红外遥控按键定义
+  55          #define IR_KEY_FORWARD 0x01  // 前进
+C51 COMPILER V9.54   SMART_CAR                                                             01/15/2026 00:20:25 PAGE 2   
+
+  56          #define IR_KEY_BACKWARD 0x02 // 后退
+  57          #define IR_KEY_LEFT 0x03     // 左转
+  58          #define IR_KEY_RIGHT 0x04    // 右转
+  59          #define IR_KEY_STOP 0x05     // 停止
+  60          #define IR_KEY_MODE 0x06     // 模式切换
+  61          #define IR_KEY_SPEED_UP 0x07 // 加速
+  62          #define IR_KEY_SPEED_DOWN 0x08 // 减速
+  63          
+  64          // 全局变量定义
+  65          unsigned char g_current_mode = MODE_MANUAL; // 当前运行模式
+  66          unsigned char g_current_dir = DIR_STOP;     // 当前行驶方向
+  67          unsigned char g_speed_level = 3;            // 速度等级（1-5）
+  68          unsigned char g_battery_level = 100;        // 电池电量（0-100%）
+  69          
+  70          // 红外遥控相关变量
+  71          unsigned char g_ir_code[4]; // 红外解码数据（地址码、地址反码、命令码、命令反码）
+  72          unsigned char g_ir_flag = 0; // 红外解码完成标志
+  73          unsigned char g_ir_bit_count = 0; // 红外接收位数计数
+  74          unsigned int g_ir_timer = 0; // 红外解码定时器
+  75          
+  76          // LCD1602中文显示相关变量
+  77          // 中文点阵字库（16x16）
+  78          const unsigned char g_chinese_font[][32] = {
+  79              // 前进
+  80              {0x00,0x00,0x00,0x00,0x1F,0x11,0x11,0x11,0x1F,0x00,0x00,0x00,0x00,0x00,0x00,0x00},
+  81              {0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04},
+  82              // 后退
+  83              {0x00,0x00,0x00,0x00,0x1F,0x11,0x11,0x11,0x1F,0x00,0x00,0x00,0x00,0x00,0x00,0x00},
+  84              {0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04},
+  85              // 左转
+  86              {0x00,0x00,0x00,0x00,0x1F,0x11,0x11,0x11,0x1F,0x00,0x00,0x00,0x00,0x00,0x00,0x00},
+  87              {0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04},
+  88              // 右转
+  89              {0x00,0x00,0x00,0x00,0x1F,0x11,0x11,0x11,0x1F,0x00,0x00,0x00,0x00,0x00,0x00,0x00},
+  90              {0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04},
+  91              // 停止
+  92              {0x00,0x00,0x00,0x00,0x1F,0x11,0x11,0x11,0x1F,0x00,0x00,0x00,0x00,0x00,0x00,0x00},
+  93              {0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04},
+  94              // 手动
+  95              {0x00,0x00,0x00,0x00,0x1F,0x11,0x11,0x11,0x1F,0x00,0x00,0x00,0x00,0x00,0x00,0x00},
+  96              {0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04},
+  97              // 避障
+  98              {0x00,0x00,0x00,0x00,0x1F,0x11,0x11,0x11,0x1F,0x00,0x00,0x00,0x00,0x00,0x00,0x00},
+  99              {0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04},
+ 100              // 循迹
+ 101              {0x00,0x00,0x00,0x00,0x1F,0x11,0x11,0x11,0x1F,0x00,0x00,0x00,0x00,0x00,0x00,0x00},
+ 102              {0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04},
+ 103              // 速度
+ 104              {0x00,0x00,0x00,0x00,0x1F,0x11,0x11,0x11,0x1F,0x00,0x00,0x00,0x00,0x00,0x00,0x00},
+ 105              {0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04},
+ 106              // 电量
+ 107              {0x00,0x00,0x00,0x00,0x1F,0x11,0x11,0x11,0x1F,0x00,0x00,0x00,0x00,0x00,0x00,0x00},
+ 108              {0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04}
+ 109          };
+ 110          
+ 111          // 延时函数定义
+ 112          void Delay(unsigned int ms);
+ 113          void Delay10us(unsigned int us);
+ 114          
+ 115          // 电机控制函数声明
+ 116          void Motor_Init();
+ 117          void Motor_Forward();
+C51 COMPILER V9.54   SMART_CAR                                                             01/15/2026 00:20:25 PAGE 3   
+
+ 118          void Motor_Backward();
+ 119          void Motor_Left();
+ 120          void Motor_Right();
+ 121          void Motor_Stop();
+ 122          void Set_Speed(unsigned char speed);
+ 123          
+ 124          // 传感器函数声明
+ 125          unsigned char Infrared_Detect();
+ 126          unsigned char Track_Detect();
+ 127          
+ 128          // 避障和循迹函数声明
+ 129          void Avoid_Obstacle();
+ 130          void Track_Line();
+ 131          
+ 132          // 红外遥控函数声明
+ 133          void IR_Init();
+ 134          void IR_Receive_ISR();
+ 135          void IR_Decode();
+ 136          void IR_Process();
+ 137          
+ 138          // LCD1602函数声明
+ 139          void LCD_Init();
+ 140          void LCD_WriteCmd(unsigned char cmd);
+ 141          void LCD_WriteData(unsigned char dat);
+ 142          void LCD_SetCursor(unsigned char x, unsigned char y);
+ 143          void LCD_WriteString(unsigned char x, unsigned char y, unsigned char *str);
+ 144          void LCD_WriteChinese(unsigned char x, unsigned char y, unsigned char index);
+ 145          void LCD_UpdateStatus();
+ 146          
+ 147          // 电池电量检测函数声明
+ 148          void Battery_Check();
+ 149          
+ 150          // 模式切换函数声明
+ 151          void Mode_Switch();
+ 152          void Mode_Indicator();
+ 153          
+ 154          // 电机控制函数实现
+ 155          void Motor_Init()
+ 156          {
+ 157   1          // 初始化电机驱动引脚为输出
+ 158   1          P1 = 0x00;
+ 159   1          P2_0 = 0;
+*** ERROR C202 IN LINE 159 OF smart_car.c: 'P2_0': undefined identifier
+ 160   1          P2_1 = 0;
+*** ERROR C202 IN LINE 160 OF smart_car.c: 'P2_1': undefined identifier
+ 161   1      }
+ 162          
+ 163          void Motor_Forward()
+ 164          {
+ 165   1          IN1 = 1;
+*** ERROR C202 IN LINE 165 OF smart_car.c: 'P1_0': undefined identifier
+ 166   1          IN2 = 0;
+*** ERROR C202 IN LINE 166 OF smart_car.c: 'P1_1': undefined identifier
+ 167   1          IN3 = 1;
+*** ERROR C202 IN LINE 167 OF smart_car.c: 'P1_2': undefined identifier
+ 168   1          IN4 = 0;
+*** ERROR C202 IN LINE 168 OF smart_car.c: 'P1_3': undefined identifier
+ 169   1      }
+ 170          
+ 171          void Motor_Backward()
+ 172          {
+ 173   1          IN1 = 0;
+C51 COMPILER V9.54   SMART_CAR                                                             01/15/2026 00:20:25 PAGE 4   
+
+*** ERROR C202 IN LINE 173 OF smart_car.c: 'P1_0': undefined identifier
+ 174   1          IN2 = 1;
+*** ERROR C202 IN LINE 174 OF smart_car.c: 'P1_1': undefined identifier
+ 175   1          IN3 = 0;
+*** ERROR C202 IN LINE 175 OF smart_car.c: 'P1_2': undefined identifier
+ 176   1          IN4 = 1;
+*** ERROR C202 IN LINE 176 OF smart_car.c: 'P1_3': undefined identifier
+ 177   1      }
+ 178          
+ 179          void Motor_Left()
+ 180          {
+ 181   1          IN1 = 0;
+*** ERROR C202 IN LINE 181 OF smart_car.c: 'P1_0': undefined identifier
+ 182   1          IN2 = 1;
+*** ERROR C202 IN LINE 182 OF smart_car.c: 'P1_1': undefined identifier
+ 183   1          IN3 = 1;
+*** ERROR C202 IN LINE 183 OF smart_car.c: 'P1_2': undefined identifier
+ 184   1          IN4 = 0;
+*** ERROR C202 IN LINE 184 OF smart_car.c: 'P1_3': undefined identifier
+ 185   1      }
+ 186          
+ 187          void Motor_Right()
+ 188          {
+ 189   1          IN1 = 1;
+*** ERROR C202 IN LINE 189 OF smart_car.c: 'P1_0': undefined identifier
+ 190   1          IN2 = 0;
+*** ERROR C202 IN LINE 190 OF smart_car.c: 'P1_1': undefined identifier
+ 191   1          IN3 = 0;
+*** ERROR C202 IN LINE 191 OF smart_car.c: 'P1_2': undefined identifier
+ 192   1          IN4 = 1;
+*** ERROR C202 IN LINE 192 OF smart_car.c: 'P1_3': undefined identifier
+ 193   1      }
+ 194          
+ 195          void Motor_Stop()
+ 196          {
+ 197   1          IN1 = 0;
+*** ERROR C202 IN LINE 197 OF smart_car.c: 'P1_0': undefined identifier
+ 198   1          IN2 = 0;
+*** ERROR C202 IN LINE 198 OF smart_car.c: 'P1_1': undefined identifier
+ 199   1          IN3 = 0;
+*** ERROR C202 IN LINE 199 OF smart_car.c: 'P1_2': undefined identifier
+ 200   1          IN4 = 0;
+*** ERROR C202 IN LINE 200 OF smart_car.c: 'P1_3': undefined identifier
+ 201   1      }
+ 202          
+ 203          // PWM速度控制（简化版，实际应用中可使用定时器实现更精确的PWM）
+ 204          void Set_Speed(unsigned char speed)
+ 205          {
+ 206   1          // 这里使用简化的速度控制，实际应用中建议使用定时器中断实现PWM
+ 207   1          ENA = (speed > 50) ? 1 : 0;
+*** ERROR C202 IN LINE 207 OF smart_car.c: 'P2_0': undefined identifier
+ 208   1          ENB = (speed > 50) ? 1 : 0;
+*** ERROR C202 IN LINE 208 OF smart_car.c: 'P2_1': undefined identifier
+ 209   1      }
+ 210          
+ 211          // 传感器函数实现
+ 212          unsigned char Infrared_Detect()
+ 213          {
+ 214   1          unsigned char result = 0;
+ 215   1          // 读取红外避障传感器数据
+ 216   1          // 左中右三个传感器，分别对应bit0、bit1、bit2
+ 217   1          if (IR_LEFT == 0) result |= 0x01;   // 左传感器检测到障碍物
+C51 COMPILER V9.54   SMART_CAR                                                             01/15/2026 00:20:25 PAGE 5   
+
+*** ERROR C202 IN LINE 217 OF smart_car.c: 'P3_0': undefined identifier
+ 218   1          if (IR_MIDDLE == 0) result |= 0x02; // 中传感器检测到障碍物
+*** ERROR C202 IN LINE 218 OF smart_car.c: 'P3_1': undefined identifier
+ 219   1          if (IR_RIGHT == 0) result |= 0x04;  // 右传感器检测到障碍物
+*** ERROR C202 IN LINE 219 OF smart_car.c: 'P3_2': undefined identifier
+ 220   1          return result;
+ 221   1      }
+ 222          
+ 223          unsigned char Track_Detect()
+ 224          {
+ 225   1          unsigned char result = 0;
+ 226   1          // 读取循迹传感器数据
+ 227   1          // 左右两个传感器，分别对应bit0、bit1
+ 228   1          if (TRACK_LEFT == 0) result |= 0x01;   // 左传感器检测到黑线
+*** ERROR C202 IN LINE 228 OF smart_car.c: 'P3_3': undefined identifier
+ 229   1          if (TRACK_RIGHT == 0) result |= 0x02;  // 右传感器检测到黑线
+*** ERROR C202 IN LINE 229 OF smart_car.c: 'P3_4': undefined identifier
+ 230   1          return result;
+ 231   1      }
+ 232          
+ 233          // 避障功能实现
+ 234          void Avoid_Obstacle()
+ 235          {
+ 236   1          unsigned char ir_data = Infrared_Detect();
+ 237   1          
+ 238   1          switch (ir_data)
+ 239   1          {
+ 240   2              case 0x00:  // 无障碍物，前进
+ 241   2                  Motor_Forward();
+ 242   2                  break;
+ 243   2              case 0x01:  // 左侧有障碍物，右转
+ 244   2                  Motor_Right();
+ 245   2                  Delay(500);
+ 246   2                  break;
+ 247   2              case 0x02:  // 中间有障碍物，后退并转向
+ 248   2                  Motor_Backward();
+ 249   2                  Delay(500);
+ 250   2                  Motor_Left();
+ 251   2                  Delay(500);
+ 252   2                  break;
+ 253   2              case 0x04:  // 右侧有障碍物，左转
+ 254   2                  Motor_Left();
+ 255   2                  Delay(500);
+ 256   2                  break;
+ 257   2              case 0x03:  // 左中都有障碍物，后退并右转
+ 258   2                  Motor_Backward();
+ 259   2                  Delay(500);
+ 260   2                  Motor_Right();
+ 261   2                  Delay(500);
+ 262   2                  break;
+ 263   2              case 0x05:  // 左右都有障碍物，后退并转向
+ 264   2                  Motor_Backward();
+ 265   2                  Delay(500);
+ 266   2                  Motor_Left();
+ 267   2                  Delay(500);
+ 268   2                  break;
+ 269   2              case 0x06:  // 右中有障碍物，后退并左转
+ 270   2                  Motor_Backward();
+ 271   2                  Delay(500);
+ 272   2                  Motor_Left();
+ 273   2                  Delay(500);
+ 274   2                  break;
+C51 COMPILER V9.54   SMART_CAR                                                             01/15/2026 00:20:25 PAGE 6   
+
+ 275   2              case 0x07:  // 三个方向都有障碍物，后退
+ 276   2                  Motor_Backward();
+ 277   2                  Delay(1000);
+ 278   2                  break;
+ 279   2              default:
+ 280   2                  Motor_Forward();
+ 281   2                  break;
+ 282   2          }
+ 283   1      }
+ 284          
+ 285          // 循迹功能实现
+ 286          void Track_Line()
+ 287          {
+ 288   1          unsigned char track_data = Track_Detect();
+ 289   1          
+ 290   1          switch (track_data)
+ 291   1          {
+ 292   2              case 0x00:  // 都没检测到黑线，停止或调整方向
+ 293   2                  Motor_Stop();
+ 294   2                  Delay(100);
+ 295   2                  Motor_Left();
+ 296   2                  Delay(200);
+ 297   2                  break;
+ 298   2              case 0x01:  // 左传感器检测到黑线，左转
+ 299   2                  Motor_Left();
+ 300   2                  break;
+ 301   2              case 0x02:  // 右传感器检测到黑线，右转
+ 302   2                  Motor_Right();
+ 303   2                  break;
+ 304   2              case 0x03:  // 都检测到黑线，前进
+ 305   2                  Motor_Forward();
+ 306   2                  break;
+ 307   2              default:
+ 308   2                  Motor_Forward();
+ 309   2                  break;
+ 310   2          }
+ 311   1      }
+ 312          
+ 313          // 红外遥控初始化
+ 314          void IR_Init()
+ 315          {
+ 316   1          // 初始化外部中断0
+ 317   1          IT0 = 1; // 下降沿触发
+ 318   1          EX0 = 1; // 使能外部中断0
+ 319   1          EA = 1;  // 全局中断使能
+ 320   1          
+ 321   1          // 初始化定时器1（用于红外解码）
+ 322   1          TMOD |= 0x10; // 定时器1工作在方式1
+ 323   1          TH1 = 0x00;
+ 324   1          TL1 = 0x00;
+ 325   1          ET1 = 1; // 使能定时器1中断
+ 326   1          TR1 = 1; // 启动定时器1
+ 327   1      }
+ 328          
+ 329          // 红外接收外部中断服务程序
+ 330          void IR_Receive_ISR() interrupt 0
+ 331          {
+ 332   1          // 红外接收中断处理
+ 333   1          unsigned int time = TH1 * 256 + TL1;
+ 334   1          TH1 = 0;
+ 335   1          TL1 = 0;
+ 336   1          
+C51 COMPILER V9.54   SMART_CAR                                                             01/15/2026 00:20:25 PAGE 7   
+
+ 337   1          if (time >= 13500 && time <= 14500) // 引导码（9ms低电平+4.5ms高电平）
+ 338   1          {
+ 339   2              g_ir_bit_count = 0;
+ 340   2              g_ir_flag = 0;
+ 341   2          }
+ 342   1          else if (time >= 1100 && time <= 1900) // 逻辑0（560us低电平+560us高电平）
+ 343   1          {
+ 344   2              g_ir_code[g_ir_bit_count / 8] &= ~(0x01 << (g_ir_bit_count % 8));
+ 345   2              g_ir_bit_count++;
+ 346   2          }
+ 347   1          else if (time >= 2200 && time <= 3000) // 逻辑1（560us低电平+1.69ms高电平）
+ 348   1          {
+ 349   2              g_ir_code[g_ir_bit_count / 8] |= (0x01 << (g_ir_bit_count % 8));
+ 350   2              g_ir_bit_count++;
+ 351   2          }
+ 352   1          
+ 353   1          if (g_ir_bit_count >= 32) // 接收完32位数据
+ 354   1          {
+ 355   2              g_ir_bit_count = 0;
+ 356   2              g_ir_flag = 1; // 设置解码完成标志
+ 357   2          }
+ 358   1      }
+ 359          
+ 360          // 定时器1中断服务程序（用于红外解码计时）
+ 361          void Timer1_ISR() interrupt 3
+ 362          {
+ 363   1          TH1 = 0;
+ 364   1          TL1 = 0;
+ 365   1          g_ir_timer++;
+ 366   1          
+ 367   1          if (g_ir_timer > 1000) // 超过10ms无信号，重置接收状态
+ 368   1          {
+ 369   2              g_ir_bit_count = 0;
+ 370   2              g_ir_flag = 0;
+ 371   2          }
+ 372   1      }
+ 373          
+ 374          // 红外遥控解码处理
+ 375          void IR_Decode()
+ 376          {
+ 377   1          if (g_ir_flag)
+ 378   1          {
+ 379   2              // 验证地址码和命令码
+ 380   2              if ((g_ir_code[0] == ~g_ir_code[1]) && (g_ir_code[2] == ~g_ir_code[3]))
+ 381   2              {
+ 382   3                  // 解码成功，处理命令
+ 383   3                  IR_Process();
+ 384   3              }
+ 385   2              g_ir_flag = 0;
+ 386   2          }
+ 387   1      }
+ 388          
+ 389          // 红外遥控命令处理
+ 390          void IR_Process()
+ 391          {
+ 392   1          unsigned char cmd = g_ir_code[2];
+ 393   1          
+ 394   1          switch (cmd)
+ 395   1          {
+ 396   2              case IR_KEY_FORWARD:
+ 397   2                  g_current_dir = DIR_FORWARD;
+ 398   2                  Motor_Forward();
+C51 COMPILER V9.54   SMART_CAR                                                             01/15/2026 00:20:25 PAGE 8   
+
+ 399   2                  break;
+ 400   2              case IR_KEY_BACKWARD:
+ 401   2                  g_current_dir = DIR_BACKWARD;
+ 402   2                  Motor_Backward();
+ 403   2                  break;
+ 404   2              case IR_KEY_LEFT:
+ 405   2                  g_current_dir = DIR_LEFT;
+ 406   2                  Motor_Left();
+ 407   2                  break;
+ 408   2              case IR_KEY_RIGHT:
+ 409   2                  g_current_dir = DIR_RIGHT;
+ 410   2                  Motor_Right();
+ 411   2                  break;
+ 412   2              case IR_KEY_STOP:
+ 413   2                  g_current_dir = DIR_STOP;
+ 414   2                  Motor_Stop();
+ 415   2                  break;
+ 416   2              case IR_KEY_MODE:
+ 417   2                  Mode_Switch();
+ 418   2                  break;
+ 419   2              case IR_KEY_SPEED_UP:
+ 420   2                  if (g_speed_level < 5) g_speed_level++;
+ 421   2                  Set_Speed(g_speed_level * 20);
+ 422   2                  break;
+ 423   2              case IR_KEY_SPEED_DOWN:
+ 424   2                  if (g_speed_level > 1) g_speed_level--;
+ 425   2                  Set_Speed(g_speed_level * 20);
+ 426   2                  break;
+ 427   2              default:
+ 428   2                  break;
+ 429   2          }
+ 430   1      }
+ 431          
+ 432          // LCD1602写命令
+ 433          void LCD_WriteCmd(unsigned char cmd)
+ 434          {
+ 435   1          LCD_RS = 0;
+*** ERROR C202 IN LINE 435 OF smart_car.c: 'P2_2': undefined identifier
+ 436   1          LCD_RW = 0;
+*** ERROR C202 IN LINE 436 OF smart_car.c: 'P2_3': undefined identifier
+ 437   1          LCD_DATA = cmd;
+ 438   1          Delay(1);
+ 439   1          LCD_EN = 1;
+*** ERROR C202 IN LINE 439 OF smart_car.c: 'P2_4': undefined identifier
+ 440   1          Delay(1);
+ 441   1          LCD_EN = 0;
+*** ERROR C202 IN LINE 441 OF smart_car.c: 'P2_4': undefined identifier
+ 442   1      }
+ 443          
+ 444          // LCD1602写数据
+ 445          void LCD_WriteData(unsigned char dat)
+ 446          {
+ 447   1          LCD_RS = 1;
+*** ERROR C202 IN LINE 447 OF smart_car.c: 'P2_2': undefined identifier
+ 448   1          LCD_RW = 0;
+*** ERROR C202 IN LINE 448 OF smart_car.c: 'P2_3': undefined identifier
+ 449   1          LCD_DATA = dat;
+ 450   1          Delay(1);
+ 451   1          LCD_EN = 1;
+*** ERROR C202 IN LINE 451 OF smart_car.c: 'P2_4': undefined identifier
+ 452   1          Delay(1);
+ 453   1          LCD_EN = 0;
+C51 COMPILER V9.54   SMART_CAR                                                             01/15/2026 00:20:25 PAGE 9   
+
+*** ERROR C202 IN LINE 453 OF smart_car.c: 'P2_4': undefined identifier
+ 454   1      }
+ 455          
+ 456          // LCD1602初始化
+ 457          void LCD_Init()
+ 458          {
+ 459   1          LCD_WriteCmd(0x38); // 8位数据接口，2行显示，5x7点阵
+ 460   1          LCD_WriteCmd(0x0c); // 显示开，光标关，闪烁关
+ 461   1          LCD_WriteCmd(0x06); // 光标右移，字符不移动
+ 462   1          LCD_WriteCmd(0x01); // 清屏
+ 463   1          Delay(5);
+ 464   1      }
+ 465          
+ 466          // LCD1602设置光标位置
+ 467          void LCD_SetCursor(unsigned char x, unsigned char y)
+ 468          {
+ 469   1          unsigned char addr;
+ 470   1          if (y == 0)
+ 471   1              addr = 0x80 + x;
+ 472   1          else
+ 473   1              addr = 0xc0 + x;
+ 474   1          LCD_WriteCmd(addr);
+ 475   1      }
+ 476          
+ 477          // LCD1602写字符串
+ 478          void LCD_WriteString(unsigned char x, unsigned char y, unsigned char *str)
+ 479          {
+ 480   1          LCD_SetCursor(x, y);
+ 481   1          while (*str)
+ 482   1          {
+ 483   2              LCD_WriteData(*str++);
+ 484   2          }
+ 485   1      }
+ 486          
+ 487          // LCD1602写中文（16x16）
+ 488          void LCD_WriteChinese(unsigned char x, unsigned char y, unsigned char index)
+ 489          {
+ 490   1          unsigned char i;
+ 491   1          
+ 492   1          // 写入上半部分
+ 493   1          LCD_SetCursor(x, y);
+ 494   1          LCD_WriteCmd(0x30); // 8位数据模式
+ 495   1          LCD_WriteCmd(0x80 | (x & 0x0f));
+ 496   1          LCD_WriteCmd(0x34); // 扩展指令集
+ 497   1          LCD_WriteCmd(0x80 | 0x40);
+ 498   1          
+ 499   1          for (i = 0; i < 16; i++)
+ 500   1          {
+ 501   2              LCD_WriteData(g_chinese_font[index][i]);
+ 502   2          }
+ 503   1          
+ 504   1          // 写入下半部分
+ 505   1          LCD_SetCursor(x, y + 1);
+ 506   1          LCD_WriteCmd(0x34); // 扩展指令集
+ 507   1          LCD_WriteCmd(0x80 | 0x40 + 16);
+ 508   1          
+ 509   1          for (i = 16; i < 32; i++)
+ 510   1          {
+ 511   2              LCD_WriteData(g_chinese_font[index][i]);
+ 512   2          }
+ 513   1          
+ 514   1          LCD_WriteCmd(0x30); // 恢复8位数据模式
+C51 COMPILER V9.54   SMART_CAR                                                             01/15/2026 00:20:25 PAGE 10  
+
+ 515   1      }
+ 516          
+ 517          // LCD1602更新状态显示
+ 518          void LCD_UpdateStatus()
+ 519          {
+ 520   1          // 清屏
+ 521   1          LCD_WriteCmd(0x01);
+ 522   1          Delay(5);
+ 523   1          
+ 524   1          // 第一行显示：模式和方向
+ 525   1          LCD_SetCursor(0, 0);
+ 526   1          switch (g_current_mode)
+ 527   1          {
+ 528   2              case MODE_MANUAL:
+ 529   2                  LCD_WriteString(0, 0, "手动");
+ 530   2                  break;
+ 531   2              case MODE_OBSTACLE:
+ 532   2                  LCD_WriteString(0, 0, "避障");
+ 533   2                  break;
+ 534   2              case MODE_TRACK:
+ 535   2                  LCD_WriteString(0, 0, "循迹");
+ 536   2                  break;
+ 537   2          }
+ 538   1          
+ 539   1          LCD_SetCursor(4, 0);
+ 540   1          switch (g_current_dir)
+ 541   1          {
+ 542   2              case DIR_FORWARD:
+ 543   2                  LCD_WriteString(4, 0, "前进");
+ 544   2                  break;
+ 545   2              case DIR_BACKWARD:
+ 546   2                  LCD_WriteString(4, 0, "后退");
+ 547   2                  break;
+ 548   2              case DIR_LEFT:
+ 549   2                  LCD_WriteString(4, 0, "左转");
+ 550   2                  break;
+ 551   2              case DIR_RIGHT:
+ 552   2                  LCD_WriteString(4, 0, "右转");
+ 553   2                  break;
+ 554   2              case DIR_STOP:
+ 555   2                  LCD_WriteString(4, 0, "停止");
+ 556   2                  break;
+ 557   2          }
+ 558   1          
+ 559   1          // 第二行显示：速度和电量
+ 560   1          LCD_SetCursor(0, 1);
+ 561   1          LCD_WriteString(0, 1, "速度:");
+ 562   1          LCD_SetCursor(4, 1);
+ 563   1          LCD_WriteData('0' + g_speed_level);
+ 564   1          LCD_WriteString(5, 1, "级");
+ 565   1          
+ 566   1          LCD_SetCursor(8, 1);
+ 567   1          LCD_WriteString(8, 1, "电量:");
+ 568   1          LCD_SetCursor(12, 1);
+ 569   1          LCD_WriteData('0' + g_battery_level / 100);
+ 570   1          LCD_WriteData('0' + (g_battery_level % 100) / 10);
+ 571   1          LCD_WriteData('0' + g_battery_level % 10);
+ 572   1          LCD_WriteString(15, 1, "%");
+ 573   1      }
+ 574          
+ 575          // 模式切换
+ 576          void Mode_Switch()
+C51 COMPILER V9.54   SMART_CAR                                                             01/15/2026 00:20:25 PAGE 11  
+
+ 577          {
+ 578   1          g_current_mode++;
+ 579   1          if (g_current_mode > MODE_TRACK)
+ 580   1          {
+ 581   2              g_current_mode = MODE_MANUAL;
+ 582   2          }
+ 583   1          Mode_Indicator();
+ 584   1      }
+ 585          
+ 586          // 模式指示灯
+ 587          void Mode_Indicator()
+ 588          {
+ 589   1          // 模式指示灯控制
+ 590   1          MODE_LED1 = 0;
+*** ERROR C202 IN LINE 590 OF smart_car.c: 'P1_5': undefined identifier
+ 591   1          MODE_LED2 = 0;
+*** ERROR C202 IN LINE 591 OF smart_car.c: 'P1_6': undefined identifier
+ 592   1          MODE_LED3 = 0;
+*** ERROR C202 IN LINE 592 OF smart_car.c: 'P1_7': undefined identifier
+ 593   1          
+ 594   1          switch (g_current_mode)
+ 595   1          {
+ 596   2              case MODE_MANUAL:
+ 597   2                  MODE_LED1 = 1;
+*** ERROR C202 IN LINE 597 OF smart_car.c: 'P1_5': undefined identifier
+ 598   2                  break;
+ 599   2              case MODE_OBSTACLE:
+ 600   2                  MODE_LED2 = 1;
+*** ERROR C202 IN LINE 600 OF smart_car.c: 'P1_6': undefined identifier
+ 601   2                  break;
+ 602   2              case MODE_TRACK:
+ 603   2                  MODE_LED3 = 1;
+*** ERROR C202 IN LINE 603 OF smart_car.c: 'P1_7': undefined identifier
+ 604   2                  break;
+ 605   2          }
+ 606   1      }
+ 607          
+ 608          // 电池电量检测
+ 609          void Battery_Check()
+ 610          {
+ 611   1          // 简化的电池电量检测，实际应用中应使用ADC
+ 612   1          // 这里使用模拟值，实际应通过ADC读取P1.4引脚电压
+ 613   1          static unsigned char count = 0;
+ 614   1          count++;
+ 615   1          if (count >= 100)
+ 616   1          {
+ 617   2              count = 0;
+ 618   2              // 模拟电池电量变化
+ 619   2              if (g_battery_level > 0)
+ 620   2                  g_battery_level--;
+ 621   2              else
+ 622   2                  g_battery_level = 100;
+ 623   2          }
+ 624   1      }
+ 625          
+ 626          // 主函数
+ 627          void main()
+ 628          {
+ 629   1          // 初始化各模块
+ 630   1          Motor_Init();
+ 631   1          IR_Init();
+ 632   1          LCD_Init();
+C51 COMPILER V9.54   SMART_CAR                                                             01/15/2026 00:20:25 PAGE 12  
+
+ 633   1          Mode_Indicator();
+ 634   1          
+ 635   1          // 设置初始速度
+ 636   1          Set_Speed(g_speed_level * 20);
+ 637   1          
+ 638   1          // LCD初始化显示
+ 639   1          LCD_UpdateStatus();
+ 640   1          
+ 641   1          while (1)
+ 642   1          {
+ 643   2              // 处理红外遥控指令
+ 644   2              IR_Decode();
+ 645   2              
+ 646   2              // 根据当前模式执行相应功能
+ 647   2              switch (g_current_mode)
+ 648   2              {
+ 649   3                  case MODE_MANUAL:
+ 650   3                      // 手动模式，由红外遥控直接控制
+ 651   3                      break;
+ 652   3                  case MODE_OBSTACLE:
+ 653   3                      // 避障模式
+ 654   3                      Avoid_Obstacle();
+ 655   3                      break;
+ 656   3                  case MODE_TRACK:
+ 657   3                      // 循迹模式
+ 658   3                      Track_Line();
+ 659   3                      break;
+ 660   3              }
+ 661   2              
+ 662   2              // 检测电池电量
+ 663   2              Battery_Check();
+ 664   2              
+ 665   2              // 更新LCD显示
+ 666   2              LCD_UpdateStatus();
+ 667   2              
+ 668   2              // 延时，控制反应速度
+ 669   2              Delay(100);
+ 670   2          }
+ 671   1      }
+
+C51 COMPILATION COMPLETE.  0 WARNING(S),  43 ERROR(S)

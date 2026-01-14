@@ -1,0 +1,94 @@
+C51 COMPILER V9.54   MAIN                                                                  01/15/2026 00:20:25 PAGE 1   
+
+
+C51 COMPILER V9.54, COMPILATION OF MODULE MAIN
+OBJECT MODULE PLACED IN main.OBJ
+COMPILER INVOKED BY: D:\Keil\C51\BIN\C51.EXE main.c
+
+line level    source
+
+   1          #include "STC89C5xRC.H"
+   2          #include "motor.h"
+   3          #include "ir_remote.h"
+   4          #include "lcd1602.h"
+   5          #include "infrared.h"
+   6          #include "track.h"
+   7          #include "battery.h"
+   8          #include "mode.h"
+   9          
+  10          // 延时函数（1ms）
+  11          void Delay(unsigned int ms)
+  12          {
+  13   1          unsigned int i, j;
+  14   1          for (i = ms; i > 0; i--)
+  15   1              for (j = 110; j > 0; j--);
+  16   1      }
+  17          
+  18          // 全局变量声明（外部定义）
+  19          extern unsigned char g_current_mode; // 当前运行模式
+  20          extern unsigned char g_current_dir;     // 当前行驶方向
+  21          extern unsigned char g_speed_level;    // 速度等级（1-5）
+  22          extern unsigned char g_battery_level;  // 电池电量（0-100%）
+  23          
+  24          // 主函数
+  25          void main()
+  26          {
+  27   1          // 初始化各模块
+  28   1          Motor_Init();
+  29   1          IR_Init();
+  30   1          LCD_Init();
+  31   1          Mode_Indicator();
+  32   1          
+  33   1          // 设置初始速度
+  34   1          Set_Speed(g_speed_level * 20);
+  35   1          
+  36   1          // LCD初始化显示
+  37   1          LCD_UpdateStatus();
+  38   1          
+  39   1          while (1)
+  40   1          {
+  41   2              // 处理红外遥控指令
+  42   2              IR_Decode();
+  43   2              
+  44   2              // 根据当前模式执行相应功能
+  45   2              switch (g_current_mode)
+  46   2              {
+  47   3                  case MODE_MANUAL:
+  48   3                      // 手动模式，由红外遥控直接控制
+  49   3                      break;
+  50   3                  case MODE_OBSTACLE:
+  51   3                      // 避障模式
+  52   3                      Avoid_Obstacle();
+  53   3                      break;
+  54   3                  case MODE_TRACK:
+  55   3                      // 循迹模式
+C51 COMPILER V9.54   MAIN                                                                  01/15/2026 00:20:25 PAGE 2   
+
+  56   3                      Track_Line();
+  57   3                      break;
+  58   3              }
+  59   2              
+  60   2              // 检测电池电量
+  61   2              Battery_Check();
+  62   2              
+  63   2              // 更新LCD显示
+  64   2              LCD_UpdateStatus();
+  65   2              
+  66   2              // 延时，控制反应速度
+  67   2              Delay(100);
+  68   2          }
+  69   1      }
+
+
+MODULE INFORMATION:   STATIC OVERLAYABLE
+   CODE SIZE        =     90    ----
+   CONSTANT SIZE    =   ----    ----
+   XDATA SIZE       =   ----    ----
+   PDATA SIZE       =   ----    ----
+   DATA SIZE        =   ----    ----
+   IDATA SIZE       =   ----    ----
+   BIT SIZE         =   ----    ----
+END OF MODULE INFORMATION.
+
+
+C51 COMPILATION COMPLETE.  0 WARNING(S),  0 ERROR(S)

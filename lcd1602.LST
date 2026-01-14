@@ -1,0 +1,214 @@
+C51 COMPILER V9.54   LCD1602                                                               01/15/2026 00:20:25 PAGE 1   
+
+
+C51 COMPILER V9.54, COMPILATION OF MODULE LCD1602
+OBJECT MODULE PLACED IN lcd1602.OBJ
+COMPILER INVOKED BY: D:\Keil\C51\BIN\C51.EXE lcd1602.c
+
+line level    source
+
+   1          #include "lcd1602.h"
+   2          #include "ir_remote.h"
+   3          #include "motor.h"
+   4          #include "delay.h"
+   5          
+   6          // LCD1602中文显示相关变量
+   7          // 中文点阵字库（16x16）- 放入CODE段以节省RAM
+   8          const unsigned char code g_chinese_font[][32] = {
+   9              // 前进
+  10              {0x00,0x00,0x00,0x00,0x1F,0x11,0x11,0x11,0x1F,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+  11               0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04},
+  12              // 后退
+  13              {0x00,0x00,0x00,0x00,0x1F,0x11,0x11,0x11,0x1F,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+  14               0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04},
+  15              // 左转
+  16              {0x00,0x00,0x00,0x00,0x1F,0x11,0x11,0x11,0x1F,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+  17               0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04},
+  18              // 右转
+  19              {0x00,0x00,0x00,0x00,0x1F,0x11,0x11,0x11,0x1F,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+  20               0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04},
+  21              // 停止
+  22              {0x00,0x00,0x00,0x00,0x1F,0x11,0x11,0x11,0x1F,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+  23               0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04},
+  24              // 手动
+  25              {0x00,0x00,0x00,0x00,0x1F,0x11,0x11,0x11,0x1F,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+  26               0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04},
+  27              // 避障
+  28              {0x00,0x00,0x00,0x00,0x1F,0x11,0x11,0x11,0x1F,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+  29               0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04},
+  30              // 循迹
+  31              {0x00,0x00,0x00,0x00,0x1F,0x11,0x11,0x11,0x1F,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+  32               0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04},
+  33              // 速度
+  34              {0x00,0x00,0x00,0x00,0x1F,0x11,0x11,0x11,0x1F,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+  35               0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04},
+  36              // 电量
+  37              {0x00,0x00,0x00,0x00,0x1F,0x11,0x11,0x11,0x1F,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+  38               0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x04}
+  39          };
+  40          
+  41          // LCD1602写命令
+  42          void LCD_WriteCmd(unsigned char cmd)
+  43          {
+  44   1          LCD_RS = 0;
+  45   1          LCD_RW = 0;
+  46   1          LCD_DATA = cmd;
+  47   1          Delay(1);
+  48   1          LCD_EN = 1;
+  49   1          Delay(1);
+  50   1          LCD_EN = 0;
+  51   1      }
+  52          
+  53          // LCD1602写数据
+  54          void LCD_WriteData(unsigned char dat)
+  55          {
+C51 COMPILER V9.54   LCD1602                                                               01/15/2026 00:20:25 PAGE 2   
+
+  56   1          LCD_RS = 1;
+  57   1          LCD_RW = 0;
+  58   1          LCD_DATA = dat;
+  59   1          Delay(1);
+  60   1          LCD_EN = 1;
+  61   1          Delay(1);
+  62   1          LCD_EN = 0;
+  63   1      }
+  64          
+  65          // LCD1602初始化
+  66          void LCD_Init()
+  67          {
+  68   1          LCD_WriteCmd(0x38); // 8位数据接口，2行显示，5x7点阵
+  69   1          LCD_WriteCmd(0x0c); // 显示开，光标关，闪烁关
+  70   1          LCD_WriteCmd(0x06); // 光标右移，字符不移动
+  71   1          LCD_WriteCmd(0x01); // 清屏
+  72   1          Delay(5);
+  73   1      }
+  74          
+  75          // LCD1602设置光标位置
+  76          void LCD_SetCursor(unsigned char x, unsigned char y)
+  77          {
+  78   1          unsigned char addr;
+  79   1          if (y == 0)
+  80   1              addr = 0x80 + x;
+  81   1          else
+  82   1              addr = 0xc0 + x;
+  83   1          LCD_WriteCmd(addr);
+  84   1      }
+  85          
+  86          // LCD1602写字符串
+  87          void LCD_WriteString(unsigned char x, unsigned char y, unsigned char *str)
+  88          {
+  89   1          LCD_SetCursor(x, y);
+  90   1          while (*str)
+  91   1          {
+  92   2              LCD_WriteData(*str++);
+  93   2          }
+  94   1      }
+  95          
+  96          // LCD1602写中文（16x16）
+  97          void LCD_WriteChinese(unsigned char x, unsigned char y, unsigned char index)
+  98          {
+  99   1          unsigned char i;
+ 100   1          
+ 101   1          // 写入上半部分
+ 102   1          LCD_SetCursor(x, y);
+ 103   1          LCD_WriteCmd(0x30); // 8位数据模式
+ 104   1          LCD_WriteCmd(0x80 | (x & 0x0f));
+ 105   1          LCD_WriteCmd(0x34); // 扩展指令集
+ 106   1          LCD_WriteCmd(0x80 | 0x40);
+ 107   1          
+ 108   1          for (i = 0; i < 16; i++)
+ 109   1          {
+ 110   2              LCD_WriteData(g_chinese_font[index][i]);
+ 111   2          }
+ 112   1          
+ 113   1          // 写入下半部分
+ 114   1          LCD_SetCursor(x, y + 1);
+ 115   1          LCD_WriteCmd(0x34); // 扩展指令集
+ 116   1          LCD_WriteCmd(0x80 | 0x40 + 16);
+ 117   1          
+C51 COMPILER V9.54   LCD1602                                                               01/15/2026 00:20:25 PAGE 3   
+
+ 118   1          for (i = 16; i < 32; i++)
+ 119   1          {
+ 120   2              LCD_WriteData(g_chinese_font[index][i]);
+ 121   2          }
+ 122   1          
+ 123   1          LCD_WriteCmd(0x30); // 恢复8位数据模式
+ 124   1      }
+ 125          
+ 126          // 电池电量全局变量
+ 127          extern unsigned char g_battery_level; // 电池电量（0-100%）
+ 128          
+ 129          // LCD1602更新状态显示
+ 130          void LCD_UpdateStatus()
+ 131          {
+ 132   1          // 清屏
+ 133   1          LCD_WriteCmd(0x01);
+ 134   1          Delay(5);
+ 135   1          
+ 136   1          // 第一行显示：模式和方向
+ 137   1          LCD_SetCursor(0, 0);
+ 138   1          switch (g_current_mode)
+ 139   1          {
+ 140   2              case MODE_MANUAL:
+ 141   2                  LCD_WriteString(0, 0, "手动");
+ 142   2                  break;
+ 143   2              case MODE_OBSTACLE:
+ 144   2                  LCD_WriteString(0, 0, "避障");
+ 145   2                  break;
+ 146   2              case MODE_TRACK:
+ 147   2                  LCD_WriteString(0, 0, "循迹");
+ 148   2                  break;
+ 149   2          }
+ 150   1          
+ 151   1          LCD_SetCursor(4, 0);
+ 152   1          switch (g_current_dir)
+ 153   1          {
+ 154   2              case DIR_FORWARD:
+ 155   2                  LCD_WriteString(4, 0, "前进");
+ 156   2                  break;
+ 157   2              case DIR_BACKWARD:
+ 158   2                  LCD_WriteString(4, 0, "后退");
+ 159   2                  break;
+ 160   2              case DIR_LEFT:
+ 161   2                  LCD_WriteString(4, 0, "左转");
+ 162   2                  break;
+ 163   2              case DIR_RIGHT:
+ 164   2                  LCD_WriteString(4, 0, "右转");
+ 165   2                  break;
+ 166   2              case DIR_STOP:
+ 167   2                  LCD_WriteString(4, 0, "停止");
+ 168   2                  break;
+ 169   2          }
+ 170   1          
+ 171   1          // 第二行显示：速度和电量
+ 172   1          LCD_SetCursor(0, 1);
+ 173   1          LCD_WriteString(0, 1, "速度:");
+ 174   1          LCD_SetCursor(4, 1);
+ 175   1          LCD_WriteData('0' + g_speed_level);
+ 176   1          LCD_WriteString(5, 1, "级");
+ 177   1          
+ 178   1          LCD_SetCursor(8, 1);
+ 179   1          LCD_WriteString(8, 1, "电量:");
+C51 COMPILER V9.54   LCD1602                                                               01/15/2026 00:20:25 PAGE 4   
+
+ 180   1          LCD_SetCursor(12, 1);
+ 181   1          LCD_WriteData('0' + g_battery_level / 100);
+ 182   1          LCD_WriteData('0' + (g_battery_level % 100) / 10);
+ 183   1          LCD_WriteData('0' + g_battery_level % 10);
+ 184   1          LCD_WriteString(15, 1, "%");
+ 185   1      }
+
+
+MODULE INFORMATION:   STATIC OVERLAYABLE
+   CODE SIZE        =    515    ----
+   CONSTANT SIZE    =    398    ----
+   XDATA SIZE       =   ----    ----
+   PDATA SIZE       =   ----    ----
+   DATA SIZE        =   ----       8
+   IDATA SIZE       =   ----    ----
+   BIT SIZE         =   ----    ----
+END OF MODULE INFORMATION.
+
+
+C51 COMPILATION COMPLETE.  0 WARNING(S),  0 ERROR(S)
